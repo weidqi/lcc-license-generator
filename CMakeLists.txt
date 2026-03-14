@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.6 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.16 FATAL_ERROR)
 
 SET(CMAKE_DISABLE_SOURCE_CHANGES ON)
 SET(CMAKE_DISABLE_IN_SOURCE_BUILD ON)
@@ -10,7 +10,7 @@ project (lccgen
 	DESCRIPTION "License generator for licensecc" 
 	LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 SET(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_CURRENT_SOURCE_DIR}/cmake/")
 
@@ -68,13 +68,12 @@ else(UNIX) #windows and linux crosscompiling for windows target
 		target_architecture( TARGET_ARCHITECTURE )
 		message(STATUS "architecture detected: ${TARGET_ARCHITECTURE}")
 		
-		#Boost > 3.15 handle the /MD flag more nicely than this
+		#CMake > 3.15 handles /MD runtime flags more nicely than this
 		if(${STATIC_RUNTIME})
 			string(REPLACE "/MD" "/MT" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
 			string(REPLACE "/MD" "/MT" CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
 			string(REPLACE "/MDd" "/MTd" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
 			string(REPLACE "/MDd" "/MTd" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-			SET(Boost_USE_STATIC_RUNTIME ON)
 		endif(${STATIC_RUNTIME})
 		add_definitions("/D _CRT_SECURE_NO_WARNINGS")
 		list(APPEND EXTERNAL_LIBS "bcrypt" "crypt32" "ws2_32" "iphlpapi")
@@ -87,7 +86,7 @@ else(UNIX) #windows and linux crosscompiling for windows target
 	set(pkg_config_dest "cmake/${PROJECT_NAME}")
 endif(UNIX)
 
-#bug in cmake win32 - can't find boost compiled with mingw 
+#bug in cmake win32 - can't find architecture compiled with mingw 
 if(WIN32 AND "x${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" STREQUAL "x")
     message(WARNING "WIN32 compiler does not specify CMAKE_CXX_COMPILER_ARCHITECTURE_ID -- filling in manually")
     if(CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -98,14 +97,7 @@ if(WIN32 AND "x${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" STREQUAL "x")
     message(STATUS "Compiler architecture: ${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}")
 endif()
 
-SET( Boost_USE_STATIC_LIBS ON )
-find_package(Boost REQUIRED COMPONENTS date_time filesystem program_options system unit_test_framework)
-
-#set below in case of dynamic linking in debug.
-#set_property(DIRECTORY APPEND PROPERTY COMPILE_DEFINITIONS $<$<CONFIG:Debug>:BOOST_TEST_DYN_LINK>)
-add_definitions(-DBOOST_ALL_NO_LIB) #Disable Boost Microsoft magic, all dependencies are handled by cmake
-add_definitions(-DBOOST_LIB_DIAGNOSTIC) #Check it is really disabled
-include_directories(${Boost_INCLUDE_DIRS}) 
+include_directories("${CMAKE_CURRENT_SOURCE_DIR}/compat")
 
 configure_file (
 	"src/build_properties.h.in" 
@@ -130,6 +122,28 @@ INCLUDE(CTest)
 IF(BUILD_TESTING)
     SET(BUILDNAME "${BUILDNAME}" CACHE STRING "Name of build on the dashboard")
 	MARK_AS_ADVANCED(BUILDNAME)
+	include(FetchContent)
+	find_package(GTest CONFIG QUIET)
+	if(NOT GTest_FOUND)
+		find_package(GTest QUIET)
+	endif()
+	option(LCCGEN_USE_FETCHCONTENT_GTEST "Fetch googletest if no system package is found" ON)
+	if(NOT GTest_FOUND AND LCCGEN_USE_FETCHCONTENT_GTEST)
+		FetchContent_Declare(
+			googletest
+			URL https://github.com/google/googletest/archive/refs/tags/v1.14.0.zip
+		)
+		set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+		FetchContent_MakeAvailable(googletest)
+	endif()
+
+	if(TARGET GTest::gtest_main)
+		set(LCC_LCCGEN_TEST_LIBS GTest::gtest_main)
+	elseif(TARGET gtest_main)
+		set(LCC_LCCGEN_TEST_LIBS gtest_main)
+	else()
+		message(FATAL_ERROR "GTest not found. Install GTest or set LCCGEN_USE_FETCHCONTENT_GTEST=ON.")
+	endif()
 	add_subdirectory("test")
 ENDIF(BUILD_TESTING)
 
@@ -141,4 +155,3 @@ set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${PROJECT_VERSION}.${CMAKE_SY
 set(CPACK_OUTPUT_FILE_PREFIX dist)
 set(CPACK_RESOURCE_FILE_LICENSE "${PROJECT_SOURCE_DIR}/LICENSE")
 include(CPack)
-

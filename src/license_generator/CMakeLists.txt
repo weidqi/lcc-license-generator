@@ -6,9 +6,9 @@ ADD_LIBRARY(license_generator_lib
 
 if(UNIX OR OPENSSL_FOUND)
 	target_link_libraries(license_generator_lib PUBLIC
-			     ${Boost_LIBRARIES} OpenSSL::Crypto ${EXTERNAL_LIBS} ${CMAKE_DL_LIBS})
+			     OpenSSL::Crypto ${EXTERNAL_LIBS} ${CMAKE_DL_LIBS})
 else(UNIX OR OPENSSL_FOUND) #windows and zlib not found
-	target_link_libraries(license_generator_lib PUBLIC ${Boost_LIBRARIES} ${EXTERNAL_LIBS})
+	target_link_libraries(license_generator_lib PUBLIC ${EXTERNAL_LIBS})
 ENDIF(UNIX OR OPENSSL_FOUND)
 
 if(CODE_COVERAGE AND UNIX)
@@ -35,6 +35,5 @@ if(${CMAKE_PROJECT_NAME} STREQUAL ${PROJECT_NAME})
 	export(TARGETS lccgen NAMESPACE license_generator:: FILE ${CMAKE_BINARY_DIR}/lccgen-config.cmake)
 	export(PACKAGE lccgen)
 endif()
-
 
 
